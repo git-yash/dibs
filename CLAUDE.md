@@ -156,6 +156,14 @@ Location: When-In-Use permission, requested at Send. Fall back to "Enter a locat
 - App Store requirements: privacy nutrition label, in-app account deletion, report/block for user-generated content.
 - Treat dietary and allergy data as health data (Washington My Health My Data Act). Minimize, don't sell, allow deletion.
 
+## Known issues
+
+Deferred until the Supabase `claim`/`register` functions exist. Fix all three together.
+
+- **Stale account key is reused after a deletion on another device.** Device B deletes the account, but the Keychain deletion hasn't synced to device A yet. On A, `claim` finds nothing, the user signs up again, and `AccountModel.createAccount` → `AccountKeyStore.loadOrCreate()` reuses the old key for the new account. When B's deletion syncs, it removes that key from A, and the new account is lost on A's next open. This is client logic, so Supabase alone won't fix it. Fix: when the server doesn't recognize the stored key, delete it and generate a fresh one at signup, stored under a new item name so a pending sync deletion can't hit it. Update `retryAfterServerFailureReusesTheSameKey`, and add a two-device test (delete on one device, re-register on the other before sync, then apply the sync deletion and check the new account survives).
+- **A running extension doesn't notice a deletion from another device.** `AccountModel.refresh()` returns early once an account is in memory, so a phone stays on "Hi, <name>" until iOS restarts the extension. Fix with the backend: save the account on the device, show it immediately on open, and re-check with the server in the background on every `willBecomeActive`.
+- **The server must be the authority for "signed in".** Deleting an account cascades its `account_devices` rows, so `current_account_id()` returns null for the other devices' sessions. The client should treat that (or an unknown key) as signed out and show the name screen, even if the Keychain still has the key.
+
 ## Repo conventions
 
 - `ios/`: Xcode project (container app + Messages extension + shared framework).
