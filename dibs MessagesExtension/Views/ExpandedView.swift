@@ -9,6 +9,9 @@ import Messages
 /// Placeholder for the expanded view: filters, voting, time picking, details.
 struct ExpandedView: View {
     let model: ExtensionModel
+    let account: Account
+
+    @State private var confirmingDelete = false
 
     var body: some View {
         NavigationStack {
@@ -23,8 +26,36 @@ struct ExpandedView: View {
                             .font(.caption.monospaced())
                     }
                 }
+                Section {
+                    Button(role: .destructive) {
+                        confirmingDelete = true
+                    } label: {
+                        HStack {
+                            Text(model.account.isDeleting ? "Deleting…" : "Delete account")
+                            if model.account.isDeleting {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(model.account.isDeleting)
+                    .confirmationDialog("Delete your account?", isPresented: $confirmingDelete,
+                                        titleVisibility: .visible) {
+                        Button("Delete account", role: .destructive) {
+                            Task { await model.account.deleteAccount() }
+                        }
+                    } message: {
+                        Text("Your name, votes and ratings will be removed on all your devices. This can't be undone.")
+                    }
+                } footer: {
+                    if let error = model.account.deleteError {
+                        Text(error).foregroundStyle(.red)
+                    } else {
+                        Text("Removes your name and data. You'll be asked for a name again.")
+                    }
+                }
             }
-            .navigationTitle("New plan")
+            .navigationTitle("Hi, \(account.displayName)")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { model.collapse() }
@@ -35,5 +66,5 @@ struct ExpandedView: View {
 }
 
 #Preview {
-    ExpandedView(model: ExtensionModel())
+    ExpandedView(model: ExtensionModel(), account: Account(id: UUID(), displayName: "Priya"))
 }
