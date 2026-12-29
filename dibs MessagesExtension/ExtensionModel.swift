@@ -13,6 +13,12 @@ import Observation
 final class ExtensionModel {
     var presentationStyle: MSMessagesAppPresentationStyle = .compact
 
+    /// False between `willTransition` and `didTransition`. Focus text fields only once this is
+    /// true again: calling `becomeFirstResponder` mid-transition can crash the extension.
+    var isPresentationSettled = true
+
+    let account = AccountModel()
+
     /// The message the user tapped to open the extension, if any.
     /// Its URL carries the shared state (group_id, session_id, ...).
     var selectedMessage: MSMessage?

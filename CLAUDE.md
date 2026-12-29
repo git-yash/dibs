@@ -16,7 +16,13 @@ xcodebuild -project dibs.xcodeproj -scheme "dibs MessagesExtension" \
 ```
 
 - Deployment target is iOS 26.1, so a matching Xcode/SDK is needed.
-- No test target exists yet. If you add one, run a single test with `xcodebuild test ... -only-testing:<Target>/<Class>/<method>`.
+- Run the tests (Swift Testing, in `dibsTests/`):
+  ```sh
+  xcodebuild test -project dibs.xcodeproj -scheme dibsTests \
+    -destination 'platform=iOS Simulator,name=iPhone 17'
+  ```
+  Run a single suite or test with `-only-testing:dibsTests/AccountModelTests` or `-only-testing:dibsTests/AccountModelTests/newUserIsAskedForAName()`.
+- How the tests are wired: the test bundle can't load the extension's module, so `Account/*.swift` files are compiled straight into `dibsTests` through a membership exception in `project.pbxproj`. A new file under `Account/` must be added to that list, or the tests won't see it. Tests run inside `dibsTestHost`, an empty app with the same Keychain Sharing entitlement: without a host, real Keychain calls fail with -34018, and the iMessage-only `dibs` app can't host tests. Model tests swap the Keychain for `InMemorySecureStore` (via the `SecureStore` protocol); sharing one instance between two `AccountModel`s simulates two devices whose iCloud Keychains have synced.
 - Running the extension requires the Messages app in a simulator (Xcode launches it when you run the scheme); it cannot be exercised from the command line alone.
 
 ## Architecture
@@ -27,6 +33,7 @@ xcodebuild -project dibs.xcodeproj -scheme "dibs MessagesExtension" \
 - **Entry point:** `dibs MessagesExtension/MessagesViewController.swift`, a subclass of `MSMessagesAppViewController`. No storyboard: `Info.plist` sets `NSExtensionPrincipalClass = $(PRODUCT_MODULE_NAME).MessagesViewController` (module name `dibs_MessagesExtension`).
 - **UI is SwiftUI:** the controller is a thin layer that hosts `Views/RootView.swift` in a `UIHostingController` and writes Messages events into `ExtensionModel` (`@Observable`, `@MainActor`). `RootView` switches on `presentationStyle` to `CompactView`, `ExpandedView`, or `TranscriptView` (the live-layout bubble). Views ask for a style change through `model.expand()`/`collapse()`, never by touching the controller.
 - **Messages lifecycle:** the controller gets `willBecomeActive`/`didResignActive` for conversation activation, `didReceive` for messages from other instances of the extension, `didStartSending`/`didCancelSending`, and `will/didTransition(to:)` for compact vs. expanded presentation. Shared state between participants travels in `MSMessage` (usually `MSSession` and a URL payload), not on a backend.
+- **Accounts (`Account/`):** `AccountModel` (owned by `ExtensionModel`) gates the UI: `RootView` shows `NameEntryView` until an account exists, and the controller auto-expands on first run because compact mode has no keyboard. The 32-byte key lives in iCloud Keychain via `KeychainStore`/`AccountKeyStore`, in the shared access group read from Info.plist key `DibsKeychainAccessGroup` (`$(AppIdentifierPrefix)com.test.dibs.shared`). Both targets' `.entitlements` files must list that group, or Keychain calls fail with -34018. The backend sits behind the `AccountService` protocol; `LocalAccountService` is a Keychain-backed stand-in until the Supabase `register`/`claim` functions exist. Focus text fields only after `ExtensionModel.isPresentationSettled` turns true, because focusing mid-transition can crash.
 - **Project file format:** `objectVersion = 77` with `PBXFileSystemSynchronizedRootGroup`. Files added to the `dibs/` or `dibs MessagesExtension/` folders are picked up automatically, so you don't need to edit `project.pbxproj` to add source files.
 - **Swift settings:** Swift 5 mode with `SWIFT_APPROACHABLE_CONCURRENCY` and `MEMBER_IMPORT_VISIBILITY` upcoming features enabled. Because of the latter, every file must import the module that defines the members it uses (e.g. `import Messages` in a SwiftUI view that reads `MSMessage.url`), even if another file already imports it. Bundle IDs are placeholders (`com.test.dibs`, `com.test.dibs.MessagesExtension`).
 

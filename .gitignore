@@ -1,0 +1,16 @@
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+
+# Build output
+DerivedData/
+build/
+.build/
+
+# Archives and symbols
+*.ipa
+*.xcarchive
+*.dSYM.zip
+
+# macOS
+.DS_Store

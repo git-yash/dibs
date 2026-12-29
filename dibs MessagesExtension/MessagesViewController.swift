@@ -41,6 +41,14 @@ class MessagesViewController: MSMessagesAppViewController {
     override func willBecomeActive(with conversation: MSConversation) {
         model.presentationStyle = presentationStyle
         model.update(from: conversation)
+
+        Task {
+            await model.account.refresh()
+            // First run: the name field needs the keyboard, which compact mode doesn't offer.
+            if model.account.state == .needsName, presentationStyle == .compact {
+                requestPresentationStyle(.expanded)
+            }
+        }
     }
 
     override func didResignActive(with conversation: MSConversation) {
@@ -65,10 +73,12 @@ class MessagesViewController: MSMessagesAppViewController {
     }
 
     override func willTransition(to presentationStyle: MSMessagesAppPresentationStyle) {
+        model.isPresentationSettled = false
         model.presentationStyle = presentationStyle
     }
 
     override func didTransition(to presentationStyle: MSMessagesAppPresentationStyle) {
         model.presentationStyle = presentationStyle
+        model.isPresentationSettled = true
     }
 }
